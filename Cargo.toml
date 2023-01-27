@@ -1,0 +1,18 @@
+[package]
+name = "rust-vulk-engi"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+vulkano = "0.31.0"
+vulkano-win = "0.31.0"
+winit = "0.27.3"
+
+[profile.dev]
+opt-level = 1
+
+[[bin]]
+name = "rust-vulk-engi"
+path = "src/main.rs"
