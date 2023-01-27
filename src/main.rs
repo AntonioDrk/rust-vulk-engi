@@ -1,5 +1,7 @@
+use bytemuck::{Pod, Zeroable};
 use std::sync::Arc;
 use vulkano::{
+    buffer::{BufferUsage, CpuAccessibleBuffer},
     device::{
         physical::{PhysicalDevice, PhysicalDeviceType},
         Device, DeviceCreateInfo, DeviceExtensions, QueueCreateInfo,
@@ -134,6 +136,41 @@ fn main() {
     .unwrap();
 
     // ---------> Swapchain creation <------------
+
+    // <--------- Buffer creation ------------>
+    // let data: i32 = 12;
+    // let buffer = CpuAccessibleBuffer::from_data(
+    //     device.clone(),
+    //     BufferUsage {
+    //         uniform_buffer: true,
+    //         ..BufferUsage::default()
+    //     },
+    //     false,
+    //     data,
+    // )
+    // .expect("failed to create buffer");
+    #[repr(C)]
+    #[derive(Default, Copy, Clone, Zeroable, Pod)]
+    struct MyStruct {
+        a: u32,
+        b: u32,
+    }
+    let data = MyStruct { a: 5, b: 69 };
+
+    let data_buffer = CpuAccessibleBuffer::from_data(
+        device.clone(),
+        BufferUsage {
+            uniform_buffer: true,
+            ..BufferUsage::default()
+        },
+        false,
+        data,
+    )
+    .unwrap();
+
+    let mut content = data_buffer.write().unwrap();
+
+    // ---------> Buffer creation <------------
     handle_event_loop(event_loop);
 }
 
