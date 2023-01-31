@@ -11,6 +11,13 @@ vulkano-win = "0.31.0"
 vulkano-shaders = "0.31.0"
 winit = "0.27.3"
 bytemuck = "1.12.1"
+shaderc = "0.8"
+log = "0.4.17"
+log4rs = "1.2.0"
+#To add: legion = "0.4.0" ECS system
+
+[env]
+LOG_LEVEL="DEBUG"
 
 [profile.dev]
 opt-level = 1

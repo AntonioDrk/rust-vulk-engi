@@ -1,15 +1,19 @@
 use bytemuck::{Pod, Zeroable};
+use shaderc; // Dynamic shader compilation
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use vulkano::{
     buffer::{BufferUsage, CpuAccessibleBuffer},
     command_buffer::{AutoCommandBufferBuilder, CommandBufferUsage, CopyBufferInfo},
+    descriptor_set::{PersistentDescriptorSet, WriteDescriptorSet},
     device::{
         physical::{PhysicalDevice, PhysicalDeviceType},
         Device, DeviceCreateInfo, DeviceExtensions, QueueCreateInfo,
     },
     image::{swapchain, ImageUsage},
     instance::{Instance, InstanceCreateInfo},
-    pipeline::ComputePipeline,
+    pipeline::{compute, ComputePipeline, Pipeline, PipelineBindPoint},
+    shader::{self, ShaderModule},
     swapchain::{
         acquire_next_image, FullScreenExclusive, PresentInfo, Surface, SurfaceCapabilities,
         SurfaceInfo, Swapchain, SwapchainCreateInfo, SwapchainCreationError,
@@ -23,13 +27,18 @@ use winit::{
     event_loop::{ControlFlow, EventLoop},
     window::{Fullscreen, WindowBuilder},
 };
+pub mod Loggers;
+mod loggers;
+use Loggers::log_n_exit;
 pub mod ShaderSources;
 
 fn main() {
-    println!("Initializing engine");
+    Loggers::initialize();
+    log::info!("Initializing engine");
 
     // Following tutorial code from here
-    let library = VulkanLibrary::new().expect("No local Vulkan library/DLL");
+    let library = VulkanLibrary::new()
+        .unwrap_or_else(|_| log_n_exit("No local Vulkan library/DLL found".to_owned()));
     let required_extensions = vulkano_win::required_extensions(&library);
     let instance = Instance::new(
         library,
@@ -38,7 +47,7 @@ fn main() {
             ..Default::default()
         },
     )
-    .expect("failed to create instance");
+    .unwrap_or_else(|_| log_n_exit("failed to create instance".to_owned()));
 
     let device_extensions = DeviceExtensions {
         khr_swapchain: true,
@@ -58,9 +67,9 @@ fn main() {
             PhysicalDeviceType::Other => 4,
             _ => 5,
         })
-        .expect("No physical device found for rendering");
+        .unwrap_or_else(|| log_n_exit("No physical device has been found".to_owned()));
 
-    println!(
+    log::info!(
         "Running on attached device {:?} type {:?} with {:?}Gbs memory",
         chosen_device.properties().device_name,
         chosen_device.properties().device_type,
@@ -70,13 +79,13 @@ fn main() {
     let event_loop = EventLoop::new();
     let surface = WindowBuilder::new()
         .build_vk_surface(&event_loop, instance)
-        .expect("Could not create application window");
+        .unwrap_or_else(|_| log_n_exit("Could not create application window".to_owned()));
     surface.window().set_maximized(true);
 
     let queue_families = chosen_device.queue_family_properties();
     // We gloss over all queue families
     for family in queue_families {
-        println!(
+        log::debug!(
             "Found a queue family with {:?} queue(s)",
             family.queue_count
         );
@@ -86,7 +95,8 @@ fn main() {
         .iter()
         .enumerate()
         .position(|(_, q)| q.queue_flags.graphics)
-        .expect("No graphics compatible queue family") as u32;
+        .unwrap_or_else(|| log_n_exit("No graphics compatible queue family".to_owned()))
+        as u32;
 
     let (device, mut queues) = Device::new(
         // The device we shall connect to
@@ -101,7 +111,7 @@ fn main() {
             ..DeviceCreateInfo::default()
         },
     )
-    .expect("failed to create device");
+    .unwrap_or_else(|_| log_n_exit("failed to create device".to_owned()));
 
     // We're gonna play with only one of the queues for the moment
     // In the future we'll need to use them all
@@ -111,7 +121,8 @@ fn main() {
     // The surface capabilities (window capabilities)
     let caps = chosen_device
         .surface_capabilities(&surface, SurfaceInfo::default())
-        .expect("failed to get surface capabilities") as SurfaceCapabilities;
+        .unwrap_or_else(|_| log_n_exit("failed to get surface capabilities".to_owned()))
+        as SurfaceCapabilities;
     // The dimensions we're going to draw in
     let dimensions = surface.window().inner_size();
     let composite_alpha = caps.supported_composite_alpha.iter().next().unwrap();
@@ -139,6 +150,8 @@ fn main() {
     )
     .unwrap();
 
+    //let mut compiler = shaderc::Compiler::new().unwrap_or_else(||"Could not create the ShaderCompiler!");
+
     // ---------> Swapchain creation <------------
 
     // <--------- Buffer tests ------------>
@@ -152,7 +165,7 @@ fn main() {
     //     false,
     //     data,
     // )
-    // .expect("failed to create buffer");
+    // .unwrap_or_else(||"failed to create buffer");
     // #[repr(C)]
     // #[derive(Default, Copy, Clone, Zeroable, Pod)]
     // struct MyStruct {
@@ -170,7 +183,7 @@ fn main() {
     //     false,
     //     data,
     // )
-    // .expect("failed to create buffer");
+    // .unwrap_or_else(||"failed to create buffer");
 
     // let mut content = data_buffer.write().unwrap();
     // content.a = 69;
@@ -186,7 +199,7 @@ fn main() {
     //     false,
     //     iter,
     // )
-    // .expect("failed to create buffer");
+    // .unwrap_or_else(||"failed to create buffer");
     // let mut content_iter = iter_buffer.write().unwrap();
     // for value in content_iter.iter_mut() {
     //     *value += 10u8;
@@ -205,7 +218,7 @@ fn main() {
     //     false,
     //     source_content,
     // )
-    // .expect("failed to create buffer");
+    // .unwrap_or_else(||"failed to create buffer");
 
     // let destination_content: Vec<i32> = (0..64).map(|_| 0).collect();
     // let destination = CpuAccessibleBuffer::from_iter(
@@ -217,7 +230,7 @@ fn main() {
     //     false,
     //     destination_content,
     // )
-    // .expect("failed to create buffer");
+    // .unwrap_or_else(||"failed to create buffer");
 
     // // Create the command buffer so we can execute stuff on GPU
     // let mut builder = AutoCommandBufferBuilder::primary(
@@ -260,23 +273,79 @@ fn main() {
         false,
         data_iter,
     )
-    .expect("failed to create buffer");
-    let shader = ShaderSources::TESTComputeShader::load(device.clone())
-        .expect("failed to create the shader module");
+    .unwrap_or_else(|_| log_n_exit("failed to create data buffer".to_owned()));
+    // let shader = ShaderSources::TESTComputeShader::load(device.clone())
+    //     .unwrap_or_else(||"failed to create the shader module");
+
+    let cs = {
+        unsafe {
+            ShaderModule::from_words(
+                device.clone(),
+                &ShaderSources::compile_to_spirv(
+                    "src/shaders/compute_shader.glsl",
+                    shaderc::ShaderKind::Compute,
+                    "main",
+                ),
+            )
+            .unwrap_or_else(|_| log_n_exit("Could not read the compiled shader".to_owned()))
+        }
+    };
 
     let compute_pipeline = ComputePipeline::new(
         device.clone(),
-        shader.entry_point("main").unwrap(),
+        cs.entry_point("main").unwrap(),
         &(),
         None,
         |_| {},
     )
-    .expect("failed to create compute pipeline");
+    .unwrap_or_else(|_| log_n_exit("failed to create compute pipeline".to_owned()));
 
     // -- Set binding layouts
     // A descriptor or array of descriptors is assigned to a binding, and bindings are grouped into descriptor sets.
     // The layout(set = 0, binding = 0) attribute in the GLSL code indicates that this descriptor is assigned to
     // binding 0 in the set 0. Binding indices and set indices are 0-based.
+
+    let layout = compute_pipeline.layout().set_layouts().get(0).unwrap();
+    let set = PersistentDescriptorSet::new(
+        layout.clone(),
+        [WriteDescriptorSet::buffer(0, data_buffer.clone())], // 0 is the binding
+    )
+    .unwrap();
+
+    let mut builder = AutoCommandBufferBuilder::primary(
+        device.clone(),
+        queue_fam_index,
+        CommandBufferUsage::OneTimeSubmit,
+    )
+    .unwrap_or_else(|_| log_n_exit("Could not create command buffer builder".to_owned()));
+
+    builder
+        .bind_pipeline_compute(compute_pipeline.clone())
+        .bind_descriptor_sets(
+            PipelineBindPoint::Compute,
+            compute_pipeline.layout().clone(),
+            0, // Index of our set
+            set,
+        )
+        .dispatch([1024, 1, 1])
+        .unwrap();
+
+    let command_buffer = builder.build().unwrap();
+    let now = Instant::now();
+    let future = sync::now(device.clone())
+        .then_execute(queue.clone(), command_buffer)
+        .unwrap()
+        .then_signal_fence_and_flush()
+        .unwrap();
+    future.wait(None).unwrap();
+    let content = data_buffer.read().unwrap();
+    log::debug!("Compute took: {}ms", now.elapsed().as_nanos() as f32 / 1e+6);
+    for (n, val) in content.iter().enumerate() {
+        if n > 50 {
+            break;
+        }
+        println!("{}", *val);
+    }
 
     // ---------> Compute pipeline <------------
     handle_event_loop(event_loop);
@@ -315,7 +384,11 @@ fn handle_event_loop(event_loop: EventLoop<()>) {
     });
 }
 
-fn draw_frame(recreate_swapchain: bool) {}
+fn draw_frame(recreate_swapchain: bool) {
+    if recreate_swapchain {
+        //
+    }
+}
 
 // Handle the keyboard inputs from the window
 fn process_key_press(key: VirtualKeyCode, state: ElementState) {
