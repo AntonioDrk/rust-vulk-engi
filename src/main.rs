@@ -1,17 +1,17 @@
-use image::{ImageBuffer, Rgba};
-use shaderc;
-use std::sync::atomic::fence;
 use std::sync::Arc;
 use std::time::Instant;
+
+use image::{ImageBuffer, Rgba};
+use shaderc;
 use vulkano::buffer::TypedBufferAccess;
 use vulkano::command_buffer::{CopyImageToBufferInfo, PrimaryAutoCommandBuffer}; // Dynamic shader compilation
 use vulkano::device::Queue;
 use vulkano::image::SwapchainImage;
 use vulkano::pipeline::graphics::input_assembly::InputAssemblyState;
 use vulkano::pipeline::graphics::vertex_input::BuffersDefinition;
-use vulkano::pipeline::graphics::viewport::{self, Viewport, ViewportState};
-use vulkano::pipeline::{self, GraphicsPipeline};
-use vulkano::render_pass::{self, RenderPass, Subpass};
+use vulkano::pipeline::graphics::viewport::{Viewport, ViewportState};
+use vulkano::pipeline::GraphicsPipeline;
+use vulkano::render_pass::{RenderPass, Subpass};
 use vulkano::swapchain::{
     acquire_next_image, AcquireError, PresentInfo, Surface, SwapchainCreationError,
 };
@@ -32,7 +32,7 @@ use vulkano::{
     render_pass::{Framebuffer, FramebufferCreateInfo},
     shader::ShaderModule,
     swapchain::{SurfaceCapabilities, SurfaceInfo, Swapchain, SwapchainCreateInfo},
-    sync::{self, FenceSignalFuture, FlushError, GpuFuture},
+    sync::{self, FlushError, GpuFuture},
     VulkanLibrary,
 };
 use vulkano_win::VkSurfaceBuild;
@@ -856,7 +856,7 @@ fn handle_event_loop(
         depth_range: 0.0..1.0,
     };
 
-    let pipeline = get_pipeline(
+    let mut pipeline = get_pipeline(
         device.clone(),
         vs.clone(),
         fs.clone(),
@@ -936,6 +936,23 @@ fn handle_event_loop(
 
                 swapchain = new_swapchain;
                 framebuffers = get_framebuffers(&new_images.clone(), render_pass.clone());
+
+                // <----------- This scales the image to the application size always! ----------->
+                //                      Check if this is desired behaviour!
+                viewport = Viewport {
+                    origin: [0.0, 0.0],
+                    dimensions: surface.window().inner_size().into(),
+                    depth_range: 0.0..1.0,
+                };
+
+                pipeline = get_pipeline(
+                    device.clone(),
+                    vs.clone(),
+                    fs.clone(),
+                    render_pass.clone(),
+                    viewport.clone(),
+                );
+                // -----------> This scales the image to the application size always! <-----------
 
                 recreate_swapchain = false;
             }
