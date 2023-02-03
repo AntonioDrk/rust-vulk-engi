@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use image::{ImageBuffer, Rgba};
 use shaderc;
-use vulkano::buffer::TypedBufferAccess;
+use vulkano::buffer::{view, TypedBufferAccess};
 use vulkano::command_buffer::{CopyImageToBufferInfo, PrimaryAutoCommandBuffer}; // Dynamic shader compilation
 use vulkano::device::Queue;
 use vulkano::image::SwapchainImage;
@@ -168,219 +168,20 @@ fn main() {
     )
     .unwrap();
 
-    //let mut compiler = shaderc::Compiler::new().unwrap_or_else(||"Could not create the ShaderCompiler!");
-
-    // ---------> Swapchain creation <------------
-
-    /* <--------- Buffer tests ------------>
-    let data: i32 = 12;
-    let buffer = CpuAccessibleBuffer::from_data(
-        device.clone(),
-        BufferUsage {
-            uniform_buffer: true,
-            ..BufferUsage::default()
-        },
-        false,
-        data,
-    )
-    .unwrap_or_else(||"failed to create buffer");
-    #[repr(C)]
-    #[derive(Default, Copy, Clone, Zeroable, Pod)]
-    struct MyStruct {
-        a: u32,
-        b: u32,
-    }
-    let data = MyStruct { a: 5, b: 69 };
-
-    let data_buffer = CpuAccessibleBuffer::from_data(
-        device.clone(),
-        BufferUsage {
-            uniform_buffer: true,
-            ..BufferUsage::default()
-        },
-        false,
-        data,
-    )
-    .unwrap_or_else(||"failed to create buffer");
-
-    let mut content = data_buffer.write().unwrap();
-    content.a = 69;
-    content.b *= 101;
-
-    let iter = (0..128).map(|_| 5u8);
-    let iter_buffer = CpuAccessibleBuffer::from_iter(
-        device.clone(),
-        BufferUsage {
-            uniform_buffer: true,
-            ..BufferUsage::default()
-        },
-        false,
-        iter,
-    )
-    .unwrap_or_else(||"failed to create buffer");
-    let mut content_iter = iter_buffer.write().unwrap();
-    for value in content_iter.iter_mut() {
-        *value += 10u8;
-    }
-
-    println!("{:?}", content_iter.iter().next().unwrap());
-
-    Command buffer introduction, copying a buffer to another buffer
-    let source_content: Vec<i32> = (0..64).collect();
-    let source = CpuAccessibleBuffer::from_iter(
-        device.clone(),
-        BufferUsage {
-            transfer_src: true,
-            ..BufferUsage::default()
-        },
-        false,
-        source_content,
-    )
-    .unwrap_or_else(||"failed to create buffer");
-
-    let destination_content: Vec<i32> = (0..64).map(|_| 0).collect();
-    let destination = CpuAccessibleBuffer::from_iter(
-        device.clone(),
-        BufferUsage {
-            transfer_dst: true,
-            ..BufferUsage::default()
-        },
-        false,
-        destination_content,
-    )
-    .unwrap_or_else(||"failed to create buffer");
-
-    // Create the command buffer so we can execute stuff on GPU
-    let mut builder = AutoCommandBufferBuilder::primary(
-        device.clone(),
-        queue_fam_index,
-        CommandBufferUsage::MultipleSubmit,
-    )
-    .unwrap();
-
-    // This builder has lots of commands! Need to check them out
-    builder
-        .copy_buffer(CopyBufferInfo::buffers(source.clone(), destination.clone()))
-        .unwrap();
-
-    let command_buffer = builder.build().unwrap();
-
-    let future = sync::now(device.clone())
-        .then_execute(queue.clone(), command_buffer)
-        .unwrap()
-        .then_signal_fence_and_flush() // same as signal fence, and then flush ->
-        .unwrap();
-    //a fence is a way of telling the GPU to signal us back after the execution finishes
-    // it has a special method called "wait"
-    future.wait(None).unwrap();
-    // Afterwards, the destination is now safe to read from
-    let src_content = source.read().unwrap();
-    let destination_content = destination.read().unwrap();
-
-    assert_eq!(&*src_content, &*destination_content);
-
-    // ---------> Buffer tests <------------*/
-
-    // <--------- Compute pipeline ----------->
-    /*
-    let data_iter = 0..65536;
-    let data_buffer = CpuAccessibleBuffer::from_iter(
-        device.clone(),
-        BufferUsage {
-            storage_buffer: true,
-            ..BufferUsage::default()
-        },
-        false,
-        data_iter,
-    )
-    .unwrap_or_else(|_| log_n_exit("failed to create data buffer".to_owned()));
-    // let shader = ShaderSources::TESTComputeShader::load(device.clone())
-    //     .unwrap_or_else(||"failed to create the shader module");
-
-    let cs = {
-        unsafe {
-            ShaderModule::from_words(
-                device.clone(),
-                &ShaderSources::compile_to_spirv(
-                    "src/shaders/compute_shader.glsl",
-                    shaderc::ShaderKind::Compute,
-                    "main",
-                ),
-            )
-            .unwrap_or_else(|_| log_n_exit("Could not read the compiled shader".to_owned()))
-        }
-    };
-
-    let compute_pipeline = ComputePipeline::new(
-        device.clone(),
-        cs.entry_point("main").unwrap(),
-        &(),
-        None,
-        |_| {},
-    )
-    .unwrap_or_else(|_| log_n_exit("failed to create compute pipeline".to_owned()));
-    */
-    // -- Set binding layouts
-    // A descriptor or array of descriptors is assigned to a binding, and bindings are grouped into descriptor sets.
-    // The layout(set = 0, binding = 0) attribute in the GLSL code indicates that this descriptor is assigned to
-    // binding 0 in the set 0. Binding indices and set indices are 0-based.
-    /*
-    let layout = compute_pipeline.layout().set_layouts().get(0).unwrap();
-    let set = PersistentDescriptorSet::new(
-        layout.clone(),
-        [WriteDescriptorSet::buffer(0, data_buffer.clone())], // 0 is the binding
-    )
-    .unwrap();
-
-    let mut builder = AutoCommandBufferBuilder::primary(
-        device.clone(),
-        queue_fam_index,
-        CommandBufferUsage::OneTimeSubmit,
-    )
-    .unwrap_or_else(|_| log_n_exit("Could not create command buffer builder".to_owned()));
-
-    builder
-        .bind_pipeline_compute(compute_pipeline.clone())
-        .bind_descriptor_sets(
-            PipelineBindPoint::Compute,
-            compute_pipeline.layout().clone(),
-            0, // Index of our set
-            set,
-        )
-        .dispatch([1024, 1, 1])
-        .unwrap();
-
-    let command_buffer = builder.build().unwrap();
-    let now = Instant::now();
-    let future = sync::now(device.clone())
-        .then_execute(queue.clone(), command_buffer)
-        .unwrap()
-        .then_signal_fence_and_flush()
-        .unwrap();
-    future.wait(None).unwrap();
-    let content = data_buffer.read().unwrap();
-    log::debug!("Compute took: {}ms", now.elapsed().as_nanos() as f32 / 1e+6);
-    for (n, val) in content.iter().enumerate() {
-        if n > 50 {
-            break;
-        }
-        println!("{}", *val);
-    }*/
-    // ---------> Compute pipeline <------------
-
     // <--------- Using Images -------------->
     compute_mandlebrot_image(device.clone(), queue.clone());
     // ---------> Using Images <--------------
 
-    // <--------- Graphics Pipeline -------------->
-    // graphics_pipeline_triangle(
-    //     device.clone(),
-    //     surface.clone(),
-    //     swapchain.clone(),
-    //     &swapchain_images,
-    //     queue.clone(),
-    // );
-    // ---------> Graphics Pipeline <--------------
+    // <--------- Graphics Pipeline Triangle Test -------------->
+    /*
+    graphics_pipeline_triangle(
+        device.clone(),
+        surface.clone(),
+        swapchain.clone(),
+        &swapchain_images,
+        queue.clone(),
+    ); */
+    // ---------> Graphics Pipeline Triangle Test <--------------
 
     handle_event_loop(
         event_loop,
@@ -422,33 +223,9 @@ fn graphics_pipeline_triangle(
     // It designates the "rendering mode" we have to enter before we can add drawing commands to a command buffer.
     // It also designates a kind of object that describes this rendering mode.
     let render_pass = get_render_pass(device.clone(), &swapchain);
-
-    // Creating the buffer for the image
-    // let image = StorageImage::new(
-    //     device.clone(),
-    //     ImageDimensions::Dim2d {
-    //         width: 1024,
-    //         height: 1024,
-    //         array_layers: 1,
-    //     },
-    //     Format::R8G8B8A8_UNORM, // unsigned normalized, value in memory is stored as a float!
-    //     Some(queue_index),
-    // )
-    // .unwrap_or_else(|_| log_n_exit("Could not create image".to_owned()));
-    // // Creating the FrameBuffer
-    // let view = ImageView::new_default(image.clone()).unwrap();
     let framebuffers = get_framebuffers(&images, render_pass.clone());
-    //Framebuffer::new(
-    //     render_pass.clone(),
-    //     FramebufferCreateInfo {
-    //         attachments: vec![view],
-    //         ..FramebufferCreateInfo::default()
-    //     },
-    // )
-    // .unwrap_or_else(|_| log_n_exit("Can't create the framebuffer for triangle example".to_owned()));
 
     /* <--------------- Entering the drawing mode --------------->*/
-
     // Creating the graphics pipeline
     // We need a viewport for the pipeline
     let viewport = Viewport {
@@ -467,52 +244,6 @@ fn graphics_pipeline_triangle(
     );
 
     // Creating the command to send to GPU
-    /*let mut builder = AutoCommandBufferBuilder::primary(
-        device.clone(),
-        queue_index,
-        CommandBufferUsage::OneTimeSubmit,
-    )
-    .unwrap_or_else(|_| log_n_exit("Could not create command buffer builder".to_owned()));
-
-    // The image buffer to save on the disk
-    let image_buf = CpuAccessibleBuffer::from_iter(
-        device.clone(),
-        BufferUsage {
-            transfer_dst: true,
-            ..BufferUsage::default()
-        },
-        false,
-        (0..1024 * 1024 * 4).map(|_| 0u8),
-    )
-    .unwrap_or_else(|_| log_n_exit("Could not create buffer".to_owned()));
-
-    builder
-        .begin_render_pass(
-            RenderPassBeginInfo {
-                clear_values: vec![Some([0.0, 0.0, 1.0, 1.0].into())],
-                ..RenderPassBeginInfo::framebuffer(framebuffer.clone())
-            },
-            SubpassContents::Inline,
-        )
-        .unwrap()
-        .bind_pipeline_graphics(pipeline.clone())
-        .bind_vertex_buffers(0, vertex_buffer)
-        .draw(3, 1, 0, 0) // 3 is the number of vertices, 1 is the number of instances
-        .unwrap()
-        .draw(3, 1, 3, 0)
-        .unwrap()
-        .end_render_pass()
-        .unwrap()
-        .copy_image_to_buffer(CopyImageToBufferInfo::image_buffer(
-            image,
-            image_buf.clone(),
-        ))
-        .unwrap();
-    // If you wanted to draw multiple objects,
-    // the most straight-forward method is to call draw() multiple time in a row.
-
-    let command_buffer = builder.build().unwrap(); */
-
     let future = sync::now(device.clone())
         .then_execute(queue.clone(), command_buffers[0].clone())
         .unwrap()
@@ -526,19 +257,8 @@ fn graphics_pipeline_triangle(
         .then_signal_fence_and_flush()
         .unwrap();
 
-    // let future = sync::now(device.clone())
-    //     .then_execute(queue.clone(), command_buffer)
-    //     .unwrap()
-    //     .then_signal_fence_and_flush()
-    //     .unwrap();
     future.wait(None).unwrap();
-
-    // let buffer_content = image_buf.read().unwrap();
-    // let img = ImageBuffer::<Rgba<u8>, _>::from_raw(1024, 1024, &buffer_content[..]).unwrap();
-    // img.save("triangle.png")
-    //     .unwrap_or_else(|_| log_n_exit("Could not save triangle image".to_owned()));
-
-    log::info!("Finished the render passes for triangle");
+    log::info!("Finished the render passes for triangle example");
 }
 
 fn get_triangle_vertex_buffer(
@@ -834,7 +554,7 @@ fn handle_event_loop(
     )
     .unwrap_or_else(|_| log_n_exit("Cannot create vertex buffer".to_owned()));
 
-    //let vertex_buffer = get_triangle_vertex_buffer(device.clone());
+    //let vertex_buffer = get_triangle_vertex_buffer(device.clone
 
     let vs = get_shadermodule_from_path(
         device.clone(),
@@ -864,13 +584,10 @@ fn handle_event_loop(
         viewport.clone(),
     );
 
-    let mut command_buffers =
-        get_command_buffers(&device, &queue, &pipeline, &framebuffers, &vertex_buffer);
-
     let mut previous_frame_end = Some(sync::now(device.clone()).boxed());
 
     let mut now = Instant::now();
-    let mut deltaTime = 0.0;
+    let mut delta_time = 0.0;
     event_loop.run(move |event, _, control_flow| match event {
         Event::WindowEvent {
             event: WindowEvent::CloseRequested,
@@ -884,9 +601,9 @@ fn handle_event_loop(
         } => match input.virtual_keycode {
             Some(key_value) => {
                 if key_value == VirtualKeyCode::A && input.state == ElementState::Pressed {
-                    vert1.position[0] -= 0.01 * deltaTime;
-                    vert2.position[0] -= 0.01 * deltaTime;
-                    vert3.position[0] -= 0.01 * deltaTime;
+                    vert1.position[0] -= 0.01 * delta_time;
+                    vert2.position[0] -= 0.01 * delta_time;
+                    vert3.position[0] -= 0.01 * delta_time;
                 }
                 vertex_buffer = CpuAccessibleBuffer::from_iter(
                     device.clone(),
@@ -913,7 +630,7 @@ fn handle_event_loop(
         }
         Event::MainEventsCleared => {
             // Delta time calculation (time between frames)
-            deltaTime = now.elapsed().as_nanos() as f32 / 1e+6;
+            delta_time = now.elapsed().as_nanos() as f32 / 1e+6;
             now = Instant::now();
 
             let dimensions = surface.window().inner_size();
@@ -939,11 +656,7 @@ fn handle_event_loop(
 
                 // <----------- This scales the image to the application size always! ----------->
                 //                      Check if this is desired behaviour!
-                viewport = Viewport {
-                    origin: [0.0, 0.0],
-                    dimensions: surface.window().inner_size().into(),
-                    depth_range: 0.0..1.0,
-                };
+                viewport.dimensions = surface.window().inner_size().into();
 
                 pipeline = get_pipeline(
                     device.clone(),
