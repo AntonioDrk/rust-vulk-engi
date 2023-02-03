@@ -1,3 +1,5 @@
+[![wakatime](https://wakatime.com/badge/user/c2a355fd-fb42-47a5-83a0-f94528057570/project/d6c24670-177b-4a9c-be56-bfb4245627fe.svg)](https://wakatime.com/badge/user/c2a355fd-fb42-47a5-83a0-f94528057570/project/d6c24670-177b-4a9c-be56-bfb4245627fe)
+
 ## Dependencies
 ### vulkano-shaders
     - choco install llvm ninja
